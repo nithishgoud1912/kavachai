@@ -25,12 +25,17 @@ def chunk_pages(
         chunk_overlap: overlap between chunks (default from settings)
 
     Returns:
-        List of chunks: [{text, page, chunk_index, source_page_range}]
+        List of chunks: [{text, page, chunk_index, metadata}]
     """
     if chunk_size is None:
         chunk_size = settings.CHUNK_SIZE
     if chunk_overlap is None:
         chunk_overlap = settings.CHUNK_OVERLAP
+
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be positive")
+    if not 0 <= chunk_overlap < chunk_size:
+        raise ValueError("chunk_overlap must be nonnegative and smaller than chunk_size")
 
     chunks = []
     chunk_index = 0
@@ -60,30 +65,20 @@ def _split_with_overlap(text: str, chunk_size: int, overlap: int) -> List[str]:
     Split text into overlapping chunks, preferring to break at sentence/paragraph
     boundaries when possible.
     """
-    if len(text) <= chunk_size:
-        return [text]
-
     chunks = []
     start = 0
 
     while start < len(text):
-        end = start + chunk_size
-
+        end = min(start + chunk_size, len(text))
         if end < len(text):
-            # Try to break at a sentence boundary (. or \n)
-            # Look backwards from 'end' for a good break point
-            break_point = _find_break_point(text, start, end)
-            if break_point > start:
-                end = break_point
+            candidate = _find_break_point(text, start, end)
+            if candidate - start > overlap:
+                end = candidate
 
-        chunk = text[start:end]
-        chunks.append(chunk)
-
-        # Next chunk starts 'overlap' characters before the end of this one
+        chunks.append(text[start:end])
+        if end == len(text):
+            break
         start = end - overlap
-        if start <= (end - chunk_size):
-            # Prevent infinite loop if overlap >= chunk_size
-            start = end
 
     return chunks
 
